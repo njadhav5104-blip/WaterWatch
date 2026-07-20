@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Register · WaterWatch{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card ww-card shadow-sm">
+      <div class="card-body p-4">
+        <h3 class="mb-1 text-center"><i class="bi bi-droplet-fill text-primary"></i> Create your account</h3>
+        <p class="text-center text-muted mb-4">Start tracking your water footprint</p>
+
+        <div id="registerAlert" class="alert alert-danger d-none"></div>
+
+        <form id="registerForm">
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input type="text" class="form-control" id="username" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control" id="email" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control" id="password" minlength="6" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Register</button>
+        </form>
+
+        <p class="text-center mt-3 mb-0">
+          Already have an account? <a href="{% url 'login-page' %}">Login here</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById("registerAlert");
+  alertBox.classList.add("d-none");
+
+  try {
+    const res = await fetch("/api/auth/register/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("username").value,
+        email: document.getElementById("email").value,
+        password: document.getElementById("password").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || JSON.stringify(data));
+
+    localStorage.setItem("ww_token", data.token);
+    localStorage.setItem("ww_user", JSON.stringify(data.user));
+    window.location.href = "{% url 'dashboard-page' %}";
+  } catch (err) {
+    alertBox.textContent = err.message;
+    alertBox.classList.remove("d-none");
+  }
+});
+</script>
+{% endblock %}

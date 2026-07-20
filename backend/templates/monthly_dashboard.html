@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Monthly Report · WaterWatch{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <h3 class="mb-0"><i class="bi bi-bar-chart-line text-primary"></i> Monthly Report</h3>
+  <form class="d-flex gap-2" id="monthPicker">
+    <select class="form-select" id="monthSelect"></select>
+    <select class="form-select" id="yearSelect"></select>
+    <button class="btn btn-outline-primary" type="submit">View</button>
+  </form>
+</div>
+
+<div id="monthlyAlert" class="alert alert-danger d-none"></div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card ww-card text-center p-3">
+      <div class="fs-4 fw-bold" id="mTotal">--</div>
+      <div class="text-muted small">Total Litres (App calc)</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card ww-card text-center p-3">
+      <div class="fs-4 fw-bold" id="mAvg">--</div>
+      <div class="text-muted small">Average Daily (App calc)</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card ww-card text-center p-3">
+      <div class="fs-4 fw-bold" id="mTopActivity">--</div>
+      <div class="text-muted small">Highest Consumption Activity (MongoDB aggregation)</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-7">
+    <div class="card ww-card p-3">
+      <h6>Daily Usage This Month</h6>
+      <canvas id="dailyChart" height="220"></canvas>
+    </div>
+  </div>
+  <div class="col-md-5">
+    <div class="card ww-card p-3">
+      <h6>Usage by Activity</h6>
+      <canvas id="activityChart" height="220"></canvas>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+requireAuth();
+
+const monthSelect = document.getElementById("monthSelect");
+const yearSelect = document.getElementById("yearSelect");
+const now = new Date();
+
+["January","February","March","April","May","June","July","August","September","October","November","December"]
+  .forEach((name, i) => {
+    const opt = document.createElement("option");
+    opt.value = i + 1;
+    opt.textContent = name;
+    if (i + 1 === now.getMonth() + 1) opt.selected = true;
+    monthSelect.appendChild(opt);
+  });
+
+for (let y = now.getFullYear() - 2; y <= now.getFullYear() + 1; y++) {
+  const opt = document.createElement("option");
+  opt.value = y;
+  opt.textContent = y;
+  if (y === now.getFullYear()) opt.selected = true;
+  yearSelect.appendChild(opt);
+}
+
+let dailyChart, activityChart;
+
+async function loadMonthly() {
+  const alertBox = document.getElementById("monthlyAlert");
+  alertBox.classList.add("d-none");
+
+  try {
+    const year = yearSelect.value;
+    const month = monthSelect.value;
+    const report = await apiFetch(`/api/logs/monthly/?year=${year}&month=${month}`);
+
+    document.getElementById("mTotal").textContent = report.total_litres.toFixed(1) + " L";
+    document.getElementById("mAvg").textContent = report.average_daily_litres.toFixed(1) + " L";
+
+    const agg = report.aggregation_framework_stats || {};
+    document.getElementById("mTopActivity").textContent = agg.highest_consumption_activity
+      ? `${agg.highest_consumption_activity} (${agg.highest_consumption_activity_total} L)`
+      : "No data";
+
+    const dayLabels = Object.keys(report.by_day);
+    const dayValues = Object.values(report.by_day);
+
+    if (dailyChart) dailyChart.destroy();
+    dailyChart = new Chart(document.getElementById("dailyChart"), {
+      type: "line",
+      data: {
+        labels: dayLabels,
+        datasets: [{ label: "Litres", data: dayValues, borderColor: "#0d6efd", tension: 0.3, fill: true, backgroundColor: "rgba(13,110,253,0.1)" }],
+      },
+      options: { responsive: true, plugins: { legend: { display: false } } },
+    });
+
+    const actLabels = Object.keys(report.by_activity);
+    const actValues = Object.values(report.by_activity);
+
+    if (activityChart) activityChart.destroy();
+    activityChart = new Chart(document.getElementById("activityChart"), {
+      type: "doughnut",
+      data: {
+        labels: actLabels,
+        datasets: [{ data: actValues, backgroundColor: ["#0d6efd","#17a2b8","#20c997","#ffc107","#fd7e14","#6f42c1","#dc3545"] }],
+      },
+      options: { responsive: true },
+    });
+  } catch (err) {
+    alertBox.textContent = err.message;
+    alertBox.classList.remove("d-none");
+  }
+}
+
+document.getElementById("monthPicker").addEventListener("submit", (e) => {
+  e.preventDefault();
+  loadMonthly();
+});
+
+loadMonthly();
+</script>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Log Usage · WaterWatch{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card ww-card shadow-sm">
+      <div class="card-body p-4">
+        <h4 class="mb-3"><i class="bi bi-plus-circle text-primary"></i> Add Water Usage</h4>
+
+        <div id="formAlert" class="alert alert-danger d-none"></div>
+        <div id="formSuccess" class="alert alert-success d-none"></div>
+
+        <form id="usageForm">
+          <div class="mb-3">
+            <label class="form-label">Activity</label>
+            <select class="form-select" id="activity" required>
+              <option value="Bathing">Bathing</option>
+              <option value="Drinking">Drinking</option>
+              <option value="Washing">Washing</option>
+              <option value="Cooking">Cooking</option>
+              <option value="Gardening">Gardening</option>
+              <option value="Cleaning">Cleaning</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Litres Used</label>
+            <input type="text" inputmode="decimal" class="form-control" id="litres" placeholder="e.g. 45.5" required>
+            <div class="form-text">Positive numbers only (decimals allowed, e.g. 12.5).</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Date</label>
+            <input type="date" class="form-control" id="date">
+            <div class="form-text">Leave blank to use today's date.</div>
+          </div>
+          <button type="submit" class="btn btn-primary w-100"><i class="bi bi-droplet"></i> Save Entry</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+requireAuth();
+
+document.getElementById("usageForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById("formAlert");
+  const successBox = document.getElementById("formSuccess");
+  alertBox.classList.add("d-none");
+  successBox.classList.add("d-none");
+
+  try {
+    const payload = {
+      activity: document.getElementById("activity").value,
+      litres_used: document.getElementById("litres").value,
+    };
+    const date = document.getElementById("date").value;
+    if (date) payload.date = date;
+
+    await apiFetch("/api/logs/", { method: "POST", body: JSON.stringify(payload) });
+
+    successBox.textContent = "Entry saved successfully!";
+    successBox.classList.remove("d-none");
+    document.getElementById("usageForm").reset();
+  } catch (err) {
+    alertBox.textContent = err.message;
+    alertBox.classList.remove("d-none");
+  }
+});
+</script>
+{% endblock %}

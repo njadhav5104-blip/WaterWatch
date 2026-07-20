@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Conservation Tips · WaterWatch{% endblock %}
+
+{% block content %}
+<h3 class="mb-4"><i class="bi bi-lightbulb text-warning"></i> Conservation Tips</h3>
+
+<div id="tipsAlert" class="alert alert-danger d-none"></div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card ww-card text-center p-4">
+      <div class="display-6 fw-bold" id="scoreValue">--</div>
+      <div class="text-muted">Conservation Score</div>
+      <div class="progress mt-3" style="height: 10px;">
+        <div class="progress-bar bg-success" id="scoreBar" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="card ww-card p-4">
+      <h6>Usage vs. Recommended Limit</h6>
+      <p class="mb-1">Average daily usage: <strong id="avgUsage">--</strong> L</p>
+      <p class="mb-1">Recommended limit: <strong id="limitUsage">--</strong> L / day</p>
+      <p class="mb-0">Status: <span class="badge" id="statusBadge">--</span></p>
+    </div>
+  </div>
+</div>
+
+<div class="card ww-card">
+  <div class="card-body">
+    <h5 class="card-title mb-3">Personalized Suggestions</h5>
+    <ul class="list-group list-group-flush" id="tipsList">
+      <li class="list-group-item text-muted">Loading...</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+requireAuth();
+
+async function loadTips() {
+  const alertBox = document.getElementById("tipsAlert");
+  try {
+    const now = new Date();
+    const data = await apiFetch(`/api/tips/?year=${now.getFullYear()}&month=${now.getMonth() + 1}`);
+
+    document.getElementById("scoreValue").textContent = data.conservation_score;
+    document.getElementById("scoreBar").style.width = data.conservation_score + "%";
+
+    document.getElementById("avgUsage").textContent = data.comparison.average_daily_litres;
+    document.getElementById("limitUsage").textContent = data.comparison.recommended_limit;
+
+    const badge = document.getElementById("statusBadge");
+    if (data.comparison.status === "within_limit") {
+      badge.textContent = "Within Limit";
+      badge.className = "badge bg-success";
+    } else {
+      badge.textContent = "Over Limit";
+      badge.className = "badge bg-danger";
+    }
+
+    const list = document.getElementById("tipsList");
+    list.innerHTML = "";
+    data.tips.forEach(tip => {
+      list.innerHTML += `<li class="list-group-item"><i class="bi bi-droplet text-primary me-2"></i>${tip}</li>`;
+    });
+  } catch (err) {
+    alertBox.textContent = err.message;
+    alertBox.classList.remove("d-none");
+  }
+}
+
+loadTips();
+</script>
+{% endblock %}

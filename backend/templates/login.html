@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Login · WaterWatch{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card ww-card shadow-sm">
+      <div class="card-body p-4">
+        <h3 class="mb-1 text-center"><i class="bi bi-droplet-fill text-primary"></i> Welcome back</h3>
+        <p class="text-center text-muted mb-4">Login to track your water usage</p>
+
+        <div id="loginAlert" class="alert alert-danger d-none"></div>
+
+        <form id="loginForm">
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input type="text" class="form-control" id="username" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control" id="password" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Login</button>
+        </form>
+
+        <p class="text-center mt-3 mb-0">
+          No account? <a href="{% url 'register-page' %}">Register here</a>
+        </p>
+        <p class="text-center text-muted small mt-2">Demo login: <code>demo_user</code> / <code>Demo@1234</code></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById("loginAlert");
+  alertBox.classList.add("d-none");
+
+  try {
+    const res = await fetch("/api/auth/login/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: document.getElementById("username").value,
+        password: document.getElementById("password").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Login failed.");
+
+    localStorage.setItem("ww_token", data.token);
+    localStorage.setItem("ww_user", JSON.stringify(data.user));
+    window.location.href = "{% url 'dashboard-page' %}";
+  } catch (err) {
+    alertBox.textContent = err.message;
+    alertBox.classList.remove("d-none");
+  }
+});
+</script>
+{% endblock %}

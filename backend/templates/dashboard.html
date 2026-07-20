@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · WaterWatch{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h2 class="mb-0">Hi, <span id="greetUsername">there</span> 👋</h2>
+    <p class="text-muted mb-0">Here's your water usage snapshot</p>
+  </div>
+  <a href="{% url 'log-form-page' %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add Usage</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-6">
+    <div class="card ww-card text-center p-3">
+      <div class="ww-card-icon"><i class="bi bi-droplet-half"></i></div>
+      <div class="fs-4 fw-bold" id="cardToday">--</div>
+      <div class="text-muted small">Today (L)</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="card ww-card text-center p-3">
+      <div class="ww-card-icon"><i class="bi bi-calendar3"></i></div>
+      <div class="fs-4 fw-bold" id="cardMonthTotal">--</div>
+      <div class="text-muted small">This Month (L)</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="card ww-card text-center p-3">
+      <div class="ww-card-icon"><i class="bi bi-graph-up"></i></div>
+      <div class="fs-4 fw-bold" id="cardAverage">--</div>
+      <div class="text-muted small">Avg Daily (L)</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="card ww-card text-center p-3">
+      <div class="ww-card-icon"><i class="bi bi-award"></i></div>
+      <div class="fs-4 fw-bold" id="cardScore">--</div>
+      <div class="text-muted small">Conservation Score</div>
+    </div>
+  </div>
+</div>
+
+<div class="card ww-card">
+  <div class="card-body">
+    <h5 class="card-title mb-3">Today's Entries — <span id="todayDate"></span></h5>
+    <div id="dailyAlert" class="alert alert-danger d-none"></div>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr><th>Activity</th><th>Litres</th><th></th></tr>
+        </thead>
+        <tbody id="dailyEntriesBody">
+          <tr><td colspan="3" class="text-muted">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+requireAuth();
+document.getElementById("greetUsername").textContent = getUser()?.username || "there";
+
+async function loadDashboard() {
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById("todayDate").textContent = today;
+
+  // Today's report
+  try {
+    const daily = await apiFetch(`/api/logs/daily/?date=${today}`);
+    document.getElementById("cardToday").textContent = daily.total_litres.toFixed(1);
+
+    const body = document.getElementById("dailyEntriesBody");
+    body.innerHTML = "";
+    if (daily.entries.length === 0) {
+      body.innerHTML = `<tr><td colspan="3" class="text-muted">No entries yet today. <a href="{% url 'log-form-page' %}">Add one</a>.</td></tr>`;
+    } else {
+      daily.entries.forEach(entry => {
+        body.innerHTML += `<tr>
+          <td>${entry.activity}</td>
+          <td>${entry.litres_used} L</td>
+          <td class="text-end"><button class="btn btn-sm btn-outline-danger" onclick="deleteEntry('${entry.id}')"><i class="bi bi-trash"></i></button></td>
+        </tr>`;
+      });
+    }
+  } catch (err) {
+    document.getElementById("dailyAlert").textContent = err.message;
+    document.getElementById("dailyAlert").classList.remove("d-none");
+  }
+
+  // Monthly summary + score
+  const now = new Date();
+  try {
+    const monthly = await apiFetch(`/api/logs/monthly/?year=${now.getFullYear()}&month=${now.getMonth() + 1}`);
+    document.getElementById("cardMonthTotal").textContent = monthly.total_litres.toFixed(1);
+    document.getElementById("cardAverage").textContent = monthly.average_daily_litres.toFixed(1);
+
+    const tips = await apiFetch(`/api/tips/?year=${now.getFullYear()}&month=${now.getMonth() + 1}`);
+    document.getElementById("cardScore").textContent = tips.conservation_score;
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function deleteEntry(id) {
+  if (!confirm("Delete this entry?")) return;
+  try {
+    await apiFetch(`/api/logs/${id}/`, { method: "DELETE" });
+    loadDashboard();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+loadDashboard();
+</script>
+{% endblock %}
