@@ -39,7 +39,16 @@ from api.utils import InvalidDateError, InvalidUsageError, ReportGenerator
 def _mongo_user_for(django_username: str) -> WaterUser:
     user = WaterUser.objects(username=django_username).first()
     if not user:
-        raise LookupError("No matching WaterWatch profile for this account.")
+        django_user = DjangoUser.objects.filter(username=django_username).first()
+        if django_user:
+            user = WaterUser(
+                username=django_user.username,
+                email=django_user.email or f"{django_user.username}@example.com",
+            )
+            user.password = django_user.password or ""
+            user.save()
+        else:
+            raise LookupError("No matching WaterWatch profile for this account.")
     return user
 
 
@@ -85,7 +94,7 @@ def login_view(request):
         return Response({"error": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
 
     token, _ = Token.objects.get_or_create(user=django_user)
-    mongo_user = WaterUser.objects(username=data["username"]).first()
+    mongo_user = _mongo_user_for(django_user.username)
 
     return Response(
         {
@@ -105,7 +114,11 @@ def add_usage_view(request):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
 
-    mongo_user = _mongo_user_for(request.user.username)
+    try:
+        mongo_user = _mongo_user_for(request.user.username)
+    except LookupError as exc:
+        return Response({"error": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+
     usage_log = UsageLog(mongo_user.user_id)
 
     try:
@@ -123,7 +136,11 @@ def add_usage_view(request):
 @api_view(["PUT", "DELETE"])
 @permission_classes([IsAuthenticated])
 def usage_detail_view(request, log_id):
-    mongo_user = _mongo_user_for(request.user.username)
+    try:
+        mongo_user = _mongo_user_for(request.user.username)
+    except LookupError as exc:
+        return Response({"error": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+
     usage_log = UsageLog(mongo_user.user_id)
 
     if request.method == "PUT":
@@ -157,7 +174,11 @@ def usage_detail_view(request, log_id):
 @permission_classes([IsAuthenticated])
 def daily_report_view(request):
     date_param = request.query_params.get("date") or datetime.utcnow().strftime("%Y-%m-%d")
-    mongo_user = _mongo_user_for(request.user.username)
+    try:
+        mongo_user = _mongo_user_for(request.user.username)
+    except LookupError as exc:
+        return Response({"error": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+
     usage_log = UsageLog(mongo_user.user_id)
 
     try:
@@ -172,10 +193,17 @@ def daily_report_view(request):
 @permission_classes([IsAuthenticated])
 def monthly_report_view(request):
     now = datetime.utcnow()
-    year = int(request.query_params.get("year", now.year))
-    month = int(request.query_params.get("month", now.month))
+    try:
+        year = int(request.query_params.get("year", now.year))
+        month = int(request.query_params.get("month", now.month))
+    except (ValueError, TypeError):
+        year, month = now.year, now.month
 
-    mongo_user = _mongo_user_for(request.user.username)
+    try:
+        mongo_user = _mongo_user_for(request.user.username)
+    except LookupError as exc:
+        return Response({"error": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+
     usage_log = UsageLog(mongo_user.user_id)
 
     # Generate the report in a background thread (threading requirement),
@@ -185,7 +213,7 @@ def monthly_report_view(request):
     generator.join(timeout=5)
 
     if generator.error:
-        return Response({"error": generator.error}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({"error": str(generator.error)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     report = generator.result or {}
     # Attach true MongoDB-aggregation-framework figures alongside the
@@ -200,10 +228,17 @@ def monthly_report_view(request):
 @permission_classes([IsAuthenticated])
 def tips_view(request):
     now = datetime.utcnow()
-    year = int(request.query_params.get("year", now.year))
-    month = int(request.query_params.get("month", now.month))
+    try:
+        year = int(request.query_params.get("year", now.year))
+        month = int(request.query_params.get("month", now.month))
+    except (ValueError, TypeError):
+        year, month = now.year, now.month
 
-    mongo_user = _mongo_user_for(request.user.username)
+    try:
+        mongo_user = _mongo_user_for(request.user.username)
+    except LookupError as exc:
+        return Response({"error": str(exc)}, status=status.HTTP_404_NOT_FOUND)
+
     usage_log = UsageLog(mongo_user.user_id)
     advisor = ConservationAdvisor(usage_log)
 

@@ -31,11 +31,25 @@ async function apiFetch(url, options = {}) {
   if (token) headers["Authorization"] = `Token ${token}`;
 
   const res = await fetch(url, { ...options, headers });
+
+  if (res.status === 401) {
+    localStorage.removeItem("ww_token");
+    localStorage.removeItem("ww_user");
+    window.location.href = "/login/";
+    return;
+  }
+
   const contentType = res.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await res.json() : null;
 
   if (!res.ok) {
-    const message = data && (data.error || JSON.stringify(data));
+    if (res.status === 404 && data?.error?.includes("profile")) {
+      localStorage.removeItem("ww_token");
+      localStorage.removeItem("ww_user");
+      window.location.href = "/login/";
+      return;
+    }
+    const message = data && (data.error || data.detail || (typeof data === "string" ? data : JSON.stringify(data)));
     throw new Error(message || `Request failed (${res.status})`);
   }
   return data;
